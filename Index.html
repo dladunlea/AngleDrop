@@ -1,0 +1,413 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Angle Drop</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;700;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: playful arcade, but the math stays crisp and readable.
+   IDEA: a fall from orbit to the ground, one right answer at a time.
+   PICTURE: the play field itself: asteroids, clouds, balloons, an astronaut.
+   COLOUR/TYPE: zone palettes (deep space, bright sky, warm city dusk) + orange accent; Baloo 2.
+   LAYOUT: HUD strip, prompt card with diagram, play field filling the rest. */
+:root{color-scheme:light;--ink:#14213d;--acc:#ff8a1f;--tgt:#0a9396;--p:0}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{font:16px/1.4 "Baloo 2",system-ui,sans-serif;color:var(--ink);background:#0b1026}
+#game{position:relative;min-height:100vh;min-height:100dvh;display:flex;flex-direction:column;overflow:hidden;transition:background 1.2s}
+#game.z0{background:radial-gradient(ellipse at 50% 130%,#24407e 0,#0b1026 62%)}
+#game.z1{background:linear-gradient(#2f7fe8,#8cc8ff 65%,#d6efff)}
+#game.z2{background:linear-gradient(#8cc8ff,#ffd9a8 85%)}
+#decor{position:absolute;inset:0;pointer-events:none;z-index:0}
+#decor>*{position:absolute;transition:opacity 1.2s,transform 1s cubic-bezier(.3,.7,.3,1)}
+.stars{inset:0;width:100%;height:100%;opacity:0}
+.z0 .stars{opacity:1}
+.earth{left:-35vw;width:170vw;height:170vw;top:100%;border-radius:50%;background:radial-gradient(circle at 50% 18%,#5fb3ff 0,#2a6fd6 30%,#1c4fa8 55%);box-shadow:0 0 60px 20px rgba(110,180,255,.45);opacity:0;transform:translateY(calc(var(--p) * -30vh))}
+.z0 .earth{opacity:1}
+.bgcl{inset:0;opacity:0}
+.z1 .bgcl{opacity:.28}
+.bgcl i{position:absolute;width:180px;height:60px;border-radius:40px;background:#fff;filter:blur(5px);animation:drift 26s linear infinite}
+.bgcl i::before,.bgcl i::after{content:"";position:absolute;background:#fff;border-radius:50%}
+.bgcl i::before{width:80px;height:80px;left:30px;top:-38px}.bgcl i::after{width:60px;height:60px;left:90px;top:-26px}
+@keyframes drift{from{transform:translateX(-30vw)}to{transform:translateX(110vw)}}
+.skyline{left:0;right:0;bottom:0;height:55%;opacity:0;transform:translateY(calc((1 - var(--p)) * 75%))}
+.skyline svg{width:100%;height:100%;display:block}
+.z2 .skyline{opacity:1}
+.hud{position:relative;z-index:2;display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;padding:10px max(3vw,10px) 0}
+.pill{background:rgba(255,255,255,.92);border-radius:999px;padding:3px 12px;font-weight:700;font-size:15px;white-space:nowrap;font-variant-numeric:tabular-nums}
+.zone{background:var(--ink);color:#fff}
+#dots{display:flex;gap:4px;align-items:center}
+#dots b{width:10px;height:10px;border-radius:50%;background:rgba(20,33,61,.18)}
+#dots b.on{background:var(--acc)}
+#dots b.cp{border-radius:2px;outline:2px solid var(--tgt);outline-offset:1px}
+.pill.hot{background:var(--acc);color:#fff}
+.bonus{position:absolute;z-index:4;font-weight:800;font-size:22px;color:#fff;text-shadow:0 2px 0 #0b7a55,0 0 8px rgba(0,0,0,.35);pointer-events:none;animation:pw .9s forwards}
+.skins{display:grid;grid-template-columns:repeat(auto-fill,minmax(58px,1fr));gap:6px;margin:10px 0 2px}
+.box .skin{font:inherit;border:2px solid #e3e7ef;background:#f7f9fc;border-radius:12px;padding:4px 2px 2px;cursor:pointer;min-height:44px;margin:0;box-shadow:none;color:var(--ink);font-size:12px;font-weight:700;line-height:1.1}
+.box .skin svg{width:30px;height:38px;display:block;margin:0 auto 2px}
+.box .skin.sel{border-color:var(--acc);background:#fff4e8}
+.box .skin.locked{cursor:help;opacity:.45}
+.box .skin.locked svg{filter:grayscale(1) brightness(.7)}
+.skreq{font-size:13px;color:#5a6378;min-height:1.3em;margin:2px 0 0!important}
+.splits{width:100%;border-collapse:collapse;font-size:15px;margin:6px 0;font-variant-numeric:tabular-nums}
+.splits td,.splits th{padding:3px 4px;text-align:right;border-bottom:1px solid #eceff4}
+.splits td:first-child,.splits th:first-child{text-align:left}
+.up{color:#0b7a55;font-weight:800}.down{color:#c0392b;font-weight:700}
+.rank{display:inline-block;background:var(--ink);color:#fff;border-radius:999px;padding:2px 14px;font-weight:800}
+.new{color:#7b2cbf;font-weight:800}
+.hud .sp{flex:1}
+.hud button{font:inherit;font-weight:700;font-size:14px;border:0;border-radius:999px;padding:4px 14px;min-height:34px;background:rgba(255,255,255,.25);color:#fff;cursor:pointer;border:1.5px solid rgba(255,255,255,.7)}
+.z2 .hud button,.z1 .hud button{color:var(--ink);border-color:var(--ink);background:rgba(255,255,255,.5)}
+.card{position:relative;z-index:2;margin:10px auto 0;width:min(760px,calc(100% - 20px));background:#fff;border-radius:18px;padding:12px 16px;display:flex;gap:14px;align-items:center;box-shadow:0 8px 24px rgba(0,0,0,.18)}
+.card .txt{flex:1}
+.card .qn{font-size:13px;font-weight:700;color:#5a6378}
+.card p{margin:2px 0 0;font-size:clamp(18px,2.6vw,22px);font-weight:700;line-height:1.25;text-wrap:balance}
+.card .g{color:#d4610a}.card .t{color:var(--tgt)}
+#pfig{flex:none;width:min(290px,46%)}
+#pfig:empty{display:none}
+#pfig svg{width:100%;height:auto;display:block}
+#field{position:relative;z-index:1;flex:1;min-height:430px}
+.plat{position:absolute;border:0;padding:0;margin:0;background:none;font:inherit;display:block;color:inherit}
+button.plat{cursor:pointer}
+button.plat:hover{filter:brightness(1.12) drop-shadow(0 0 10px rgba(255,255,255,.7))}
+button.plat:focus-visible{outline:3px dashed #fff;outline-offset:6px;border-radius:12px}
+.plat svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.lab{position:absolute;left:0;right:0;top:50%;transform:translateY(-50%);text-align:center;font-weight:800;font-size:22px;line-height:1;pointer-events:none;white-space:nowrap}
+.lab.long{font-size:15px}
+.asteroid .lab{color:#fff;text-shadow:0 2px 0 #2d2f38,0 0 8px #000}
+.cloud .lab{color:var(--ink)}
+.balloon .lab{top:34%;color:#fff;text-shadow:0 2px 4px rgba(0,0,0,.45)}
+.balloon .lab.long{font-size:13px}
+.rise{animation:rise .5s both cubic-bezier(.2,.8,.3,1)}
+@keyframes rise{from{transform:translateY(90px);opacity:0}}
+.land{animation:land .35s}
+@keyframes land{40%{transform:translateY(9px)}}
+.fade{transition:opacity .3s;opacity:0;pointer-events:none}
+.crumble{animation:crumble .85s forwards}
+@keyframes crumble{12%{transform:translateX(-5px) rotate(-4deg)}24%{transform:translateX(5px) rotate(4deg)}36%{transform:translateX(-3px)}100%{transform:translateY(300px) rotate(50deg);opacity:0}}
+.poof{animation:poof .6s forwards}
+@keyframes poof{to{transform:scale(1.4);opacity:0;filter:blur(10px)}}
+.pop{animation:pop .22s forwards}
+@keyframes pop{60%{transform:scale(1.25)}100%{transform:scale(.1);opacity:0}}
+.frag{position:absolute;width:14px;height:11px;background:#7d7f8c;border:2px solid #4b4d58;border-radius:4px;animation:frag .9s forwards;z-index:2}
+@keyframes frag{to{transform:translate(var(--dx),var(--dy)) rotate(260deg);opacity:0}}
+.popword{position:absolute;z-index:4;font-weight:800;font-size:30px;color:#fff;text-shadow:0 3px 0 #c2185b,0 0 10px rgba(0,0,0,.4);animation:pw .7s forwards;pointer-events:none}
+@keyframes pw{from{transform:scale(.4)}40%{transform:scale(1.2)}to{transform:scale(1) translateY(-20px);opacity:0}}
+.player{position:absolute;z-index:3;pointer-events:none}
+.player svg{width:100%;height:100%;display:block}
+#banner{position:absolute;z-index:5;left:50%;top:42%;transform:translate(-50%,-50%) scale(.8);opacity:0;pointer-events:none;background:var(--ink);color:#fff;font-weight:800;font-size:clamp(24px,5vw,38px);padding:10px 26px;border-radius:16px;text-align:center;line-height:1.1;transition:.35s}
+#banner small{display:block;font-size:16px;font-weight:600;opacity:.85}
+#banner.show{opacity:1;transform:translate(-50%,-50%) scale(1)}
+.ov{position:fixed;inset:0;z-index:10;display:grid;place-items:center;padding:16px;background:rgba(8,12,30,.55)}
+.ov[hidden]{display:none}
+.box{background:#fff;border-radius:22px;padding:24px 26px;width:min(470px,100%);text-align:center;box-shadow:0 20px 60px rgba(0,0,0,.35)}
+.box h2{margin:0;font-size:clamp(28px,5vw,40px);line-height:1.05}
+.box p{margin:.6em 0;font-size:17px}
+.box .big{font-size:44px;font-weight:800;line-height:1;margin:.3em 0;font-variant-numeric:tabular-nums}
+.box .rec{color:#d4610a;font-weight:800}
+.box ul{text-align:left;margin:.6em auto;padding-left:1.2em;max-width:340px;font-size:16px}
+.box{max-height:calc(100dvh - 32px);overflow:auto}
+.box button{font:inherit;font-weight:800;font-size:20px;border:0;border-radius:14px;background:var(--acc);color:#fff;min-height:52px;padding:6px 26px;margin-top:10px;cursor:pointer;box-shadow:0 4px 0 #c45f00}
+.box button:focus-visible{outline:3px solid var(--ink);outline-offset:3px}
+.hint{background:#fff4e8;border-radius:12px;padding:8px 12px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+@media(max-width:600px){.card{flex-direction:column;align-items:stretch;gap:6px;padding:10px 12px}#pfig{width:min(250px,80%);margin:0 auto}.pill{font-size:13px;padding:2px 9px}}
+</style></head><body>
+<div id="game" class="z0">
+  <div id="decor"><svg class="stars" id="stars" aria-hidden="true"></svg><div class="earth"></div><div class="bgcl"><i style="top:30%;animation-delay:-4s"></i><i style="top:62%;animation-delay:-15s"></i><i style="top:80%;animation-delay:-21s"></i></div><div class="skyline" id="skyline"></div></div>
+  <div class="hud">
+    <span class="pill zone" id="zone">Outer Space</span>
+    <span class="pill" id="dots" aria-label="Progress in this zone"></span>
+    <span class="pill" id="alt">Altitude 100 km</span>
+    <span class="pill">Time <span id="time">0:00.0</span></span>
+    <span class="pill">Best <span id="best">--</span></span>
+    <span class="pill">Falls <span id="falls">0</span></span>
+    <span class="pill" id="streakp">Streak <span id="streak">0</span></span>
+    <span class="pill" id="rankp">Rookie</span>
+    <span class="sp"></span>
+    <button type="button" id="restart">Restart</button>
+  </div>
+  <div class="card" id="card"><div class="txt"><div class="qn" id="qn">Question 1 of 21</div><p id="ptext">Get ready…</p></div><div id="pfig"></div></div>
+  <div id="field"></div>
+  <div id="banner"></div>
+</div>
+<div class="ov" id="ov"><div class="box" id="box" role="dialog" aria-modal="true" aria-labelledby="ovt"></div></div>
+<div class="sr" aria-live="polite" id="live"></div>
+<script>
+{
+const $=s=>document.querySelector(s);
+const ri=(a,b)=>a+Math.floor(Math.random()*(b-a+1));
+const pick=a=>a[Math.floor(Math.random()*a.length)];
+const shuffle=a=>{a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
+const RM=matchMedia('(prefers-reduced-motion: reduce)').matches, M=RM?.35:1;
+const INK='#14213d',GIV='#e0670a',TGT='#0a9396',D=Math.PI/180;
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+let mk=0;
+
+/* ---------- diagrams ---------- */
+const circ=(x,y,t,c)=>`<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="12" fill="${c}"/><text x="${x.toFixed(1)}" y="${(y+5).toFixed(1)}" text-anchor="middle" font-size="14" font-weight="800" fill="#fff" font-family="Baloo 2,sans-serif">${t}</text>`;
+const plain=(x,y,t,c=INK,fs=14)=>`<text x="${x.toFixed(1)}" y="${(y+5).toFixed(1)}" text-anchor="middle" font-size="${fs}" font-weight="800" fill="${c}" font-family="Baloo 2,sans-serif">${t}</text>`;
+const pt=(o,deg,r)=>[o[0]+r*Math.cos(deg*D),o[1]-r*Math.sin(deg*D)];
+const ln=(a,b,extra='')=>`<line x1="${a[0].toFixed(1)}" y1="${a[1].toFixed(1)}" x2="${b[0].toFixed(1)}" y2="${b[1].toFixed(1)}" stroke="${INK}" stroke-width="2.5" stroke-linecap="round" ${extra}/>`;
+function arrowDefs(){const id='a'+(mk++);return [id,`<defs><marker id="${id}" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" fill="${INK}"/></marker></defs>`]}
+const rFor=(size,base,min,max)=>clamp(base/Math.sin(size/2*D),min,max);
+
+function parFig(phi,mark){ // mark: {n:'g'|'t'}
+  const [id,defs]=arrowDefs(),w=300,h=196,y1=64,y2=134,c=Math.cos(phi*D),s=Math.sin(phi*D);
+  const dx=-(y2-y1)*c/s,cx=w/2-dx/2,P=[[cx,y1],[cx+dx,y2]],e=58,arr=`marker-start="url(#${id})" marker-end="url(#${id})"`;
+  let o=`<svg viewBox="0 0 ${w} ${h}" role="img" aria-label="Two parallel lines cut by a transversal, angles numbered 1 to 8">${defs}`;
+  for(const y of [y1,y2])o+=ln([12,y],[w-12,y],arr)+`<path d="M34,${y-6}L42,${y}L34,${y+6}" fill="none" stroke="${INK}" stroke-width="2.5"/>`;
+  o+=ln([cx+c*e,y1-s*e],[cx+dx-c*e,y2+s*e],arr);
+  const regs=[[(phi+180)/2,180-phi],[phi/2,phi],[180+phi/2,phi],[270+phi/2,180-phi]];
+  P.forEach((p,k)=>regs.forEach(([b,size],j)=>{const n=k*4+j+1,r=rFor(size,16,27,44),[x,y]=pt(p,b,r);o+=mark[n]==='g'?circ(x,y,n,GIV):mark[n]==='t'?circ(x,y,n,TGT):plain(x,y,n)}));
+  return o+'</svg>';
+}
+function compFig(t){
+  const O=[50,150],a=pt(O,0,165),b=pt(O,90,135),r=pt(O,t,150);
+  let o=`<svg viewBox="0 0 240 170" role="img" aria-label="A right angle split into two angles">`+ln(O,a)+ln(O,b)+ln(O,r)+`<path d="M${O[0]},${O[1]-14}h14v14" fill="none" stroke="${INK}" stroke-width="2"/>`;
+  const [gx,gy]=pt(O,t/2,rFor(t,20,48,110)),[qx,qy]=pt(O,(t+90)/2,rFor(90-t,18,44,100));
+  return o+plain(gx,gy,t+'°',GIV,16)+circ(qx,qy,'?',TGT)+'</svg>';
+}
+function linFig(t,leftGiven){
+  const O=[150,124],[id,defs]=arrowDefs(),arr=`marker-start="url(#${id})" marker-end="url(#${id})"`;
+  let o=`<svg viewBox="0 0 300 140" role="img" aria-label="A ray on a straight line making two angles">${defs}`+ln([14,O[1]],[286,O[1]],arr)+ln(O,pt(O,t,112),`marker-end="url(#${id})"`);
+  const R=pt(O,t/2,rFor(t,22,36,100)),L=pt(O,(t+180)/2,rFor(180-t,22,36,100));
+  const rv=t,lv=180-t;
+  if(leftGiven)o+=plain(L[0],L[1],lv+'°',GIV,16)+circ(R[0],R[1],'?',TGT);else o+=plain(R[0],R[1],rv+'°',GIV,16)+circ(L[0],L[1],'?',TGT);
+  return o+'</svg>';
+}
+function vertFig(v,target){ // v = top angle; target 'bottom'|'right'|'left'
+  const O=[150,98],th=(180-v)/2,L=92;
+  let o=`<svg viewBox="0 0 300 196" role="img" aria-label="Two intersecting lines">`+ln(pt(O,th,L),pt(O,th+180,L))+ln(pt(O,180-th,L),pt(O,-th,L));
+  const top=pt(O,90,rFor(v,24,34,80)),side=rFor(180-v,18,30,80);
+  o+=plain(top[0],top[1],v+'°',GIV,16);
+  const tg=target==='bottom'?pt(O,270,rFor(v,18,30,80)):target==='right'?pt(O,0,side):pt(O,180,side);
+  return o+circ(tg[0],tg[1],'?',TGT)+'</svg>';
+}
+
+/* ---------- question generators ---------- */
+function numOpts(ans,cands){
+  const set=new Set([ans]),out=[];
+  for(const c of shuffle(cands)){if(c>0&&c<180&&!set.has(c)){set.add(c);out.push(c)}if(out.length===2)break}
+  while(out.length<2){const c=ans+pick([-20,-15,-10,10,15,20]);if(c>0&&c<180&&!set.has(c)){set.add(c);out.push(c)}}
+  return shuffle([ans,...out]).map(v=>v+'°');
+}
+const G=n=>`<span class="g">∠${n}</span>`,T=n=>`<span class="t">∠${n}</span>`;
+function qComp(){
+  const x=ri(8,82),ans=90-x;
+  const text=pick([`Find the complement of <span class="g">${x}°</span>.`,`∠A and ∠B are complementary. m∠A = <span class="g">${x}°</span>. Find m∠B.`,`What angle adds with <span class="g">${x}°</span> to make a right angle?`]);
+  return {text,svg:'',ans:ans+'°',opts:numOpts(ans,[180-x,x,ans+10,ans-10]),hint:`Complementary angles add up to 90°. 90° − ${x}° = ${ans}°.`};
+}
+function qSupp(){
+  let x=ri(12,168);if(x===90)x=95;const ans=180-x;
+  const text=pick([`Find the supplement of <span class="g">${x}°</span>.`,`∠P and ∠Q are supplementary. m∠P = <span class="g">${x}°</span>. Find m∠Q.`]);
+  return {text,svg:'',ans:ans+'°',opts:numOpts(ans,[90-x,x,ans+10,ans-10]),hint:`Supplementary angles add up to 180°. 180° − ${x}° = ${ans}°.`};
+}
+function qCompFig(){
+  const t=ri(22,68),ans=90-t;
+  return {text:`The two angles make a right angle. Find the angle marked <span class="t">?</span>`,svg:compFig(t),ans:ans+'°',opts:numOpts(ans,[180-t,t,ans+10,ans-10]),hint:`The little square means 90°. The angles are complementary: 90° − ${t}° = ${ans}°.`};
+}
+function qLin(){
+  let t=ri(28,152);if(Math.abs(t-90)<8)t+=15;const left=Math.random()<.5,given=left?180-t:t,ans=180-given;
+  return {text:`The angles form a linear pair. Find the angle marked <span class="t">?</span>`,svg:linFig(t,left),ans:ans+'°',opts:numOpts(ans,[given,90-given,ans+10,ans-10]),hint:`A linear pair makes a straight line, so the angles add to 180°: 180° − ${given}° = ${ans}°.`};
+}
+function qVert(){
+  let v=ri(40,140);if(Math.abs(v-90)<10)v+=20;const target=pick(['bottom','bottom','right','left']),vert=target==='bottom',ans=vert?v:180-v;
+  return {text:`Two lines intersect. Find the angle marked <span class="t">?</span>`,svg:vertFig(v,target),ans:ans+'°',opts:numOpts(ans,[vert?180-v:v,90-v>0?90-v:v-90,ans+10,ans-10]),
+    hint:vert?`The ? is across from ${v}°, so they are vertical angles. Vertical angles are congruent: ${v}°.`:`The ? is next to ${v}° on a straight line, so they form a linear pair: 180° − ${v}° = ${ans}°.`};
+}
+const grpA=[1,4,5,8],VP=[[1,4],[2,3],[5,8],[6,7]];
+function rel(k,j){if(Math.abs(k-j)===4)return'corr';if(VP.some(([a,b])=>(a===k&&b===j)||(a===j&&b===k)))return'vert';if(Math.ceil(k/4)===Math.ceil(j/4))return'lin';return'two'}
+const RN={corr:'corresponding angles, so they are congruent',vert:'vertical angles, so they are congruent',lin:'a linear pair, so they add to 180°'};
+function randPhi(){return Math.random()<.5?ri(40,70):ri(110,140)}
+function qPar(twoStep){
+  const phi=randPhi(),k=ri(1,8);let j;
+  do{j=ri(1,8)}while(j===k||(twoStep?rel(k,j)!=='two':rel(k,j)==='two'));
+  const val=n=>grpA.includes(n)?180-phi:phi,given=val(k),ans=val(j),r=rel(k,j);
+  let hint;
+  if(r!=='two')hint=`∠${k} and ∠${j} are ${RN[r]}. So m∠${j} = ${ans}°.`;
+  else{const m=k<=4?k+4:k-4,r2=rel(m,j);hint=`Use two steps. ∠${k} and ∠${m} are corresponding, so m∠${m} = ${given}°. Then ∠${m} and ∠${j} are ${r2==='vert'?'vertical angles':'a linear pair'}, so m∠${j} = ${ans}°.`}
+  return {text:`The lines are parallel. m${G(k)} = <span class="g">${given}°</span>. Find m${T(j)}.`,svg:parFig(phi,{[k]:'g',[j]:'t'}),ans:ans+'°',opts:numOpts(ans,[180-ans,Math.abs(90-ans)||45,ans+10,ans-10]),hint};
+}
+function qName(){
+  const phi=randPhi(),want=pick(['corr','vert','lin']);let k,j;
+  do{k=ri(1,8);j=ri(1,8)}while(k===j||rel(k,j)!==want);
+  const names={corr:'Corresponding',vert:'Vertical',lin:'Linear pair'};
+  const hints={corr:`∠${k} and ∠${j} are in the same position at each intersection, so they are corresponding.`,vert:`∠${k} and ∠${j} are across from each other at one intersection, so they are vertical.`,lin:`∠${k} and ∠${j} are next to each other on a straight line, so they are a linear pair.`};
+  return {text:`What is the relationship between ${G(k)} and ${G(j)}?`,svg:parFig(phi,{[k]:'g',[j]:'g'}),ans:names[want],opts:shuffle(Object.values(names)),hint:hints[want]};
+}
+const Z=[
+  {name:'Outer Space',plat:'asteroid',what:'asteroid crumbled',types:[[qComp,2],[qSupp,2],[qCompFig,2],[qLin,2],[qVert,2]]},
+  {name:'The Sky',plat:'cloud',what:'cloud vanished',types:[[qVert,2],[()=>qPar(false),3],[qName,2],[qLin,1],[qSupp,1]]},
+  {name:'The City',plat:'balloon',what:'balloon popped',types:[[()=>qPar(false),3],[()=>qPar(true),3],[qName,1],[qComp,1]]}
+];
+function zoneQs(z){const bag=[];for(const [f,w] of z.types)for(let i=0;i<w;i++)bag.push(f);const qs=[];let prev=null;while(qs.length<7){const f=pick(bag);if(f===prev&&Math.random()<.7)continue;prev=f;qs.push(f())}return qs}
+
+/* ---------- art ---------- */
+const BCOL=['#ef476f','#ffb703','#06a77d','#7b2cbf'];
+const SHAPE={
+  asteroid:()=>`<svg viewBox="0 0 132 74" aria-hidden="true"><path d="M14 30L30 10L62 4L98 8L122 26L126 50L104 68L58 72L22 64L6 46Z" fill="#7d7f8c" stroke="#4b4d58" stroke-width="3" stroke-linejoin="round"/><path d="M22 32L35 17L64 11L95 15L114 28" fill="none" stroke="#a7a9b6" stroke-width="4" stroke-linecap="round"/><circle cx="32" cy="52" r="7" fill="#64666f"/><circle cx="104" cy="48" r="5" fill="#64666f"/><circle cx="80" cy="60" r="4" fill="#64666f"/></svg>`,
+  cloud:()=>`<svg viewBox="0 0 140 78" aria-hidden="true"><g fill="#fff"><circle cx="38" cy="46" r="25"/><circle cx="68" cy="32" r="29"/><circle cx="100" cy="43" r="25"/><rect x="16" y="44" width="108" height="30" rx="15"/></g><path d="M22 70Q70 80 118 70" stroke="#cfe3f5" stroke-width="5" fill="none" stroke-linecap="round"/></svg>`,
+  balloon:i=>{const c=BCOL[(i??3)%4];return `<svg viewBox="0 0 84 128" aria-hidden="true"><path d="M42 90Q34 106 44 128" stroke="#4a4a4a" stroke-width="2" fill="none"/><path d="M36 92L48 92L42 85Z" fill="${c}"/><ellipse cx="42" cy="46" rx="38" ry="44" fill="${c}"/><ellipse cx="28" cy="27" rx="8" ry="13" fill="#fff" opacity=".45"/></svg>`}
+};
+const SZ={asteroid:[132,74],cloud:[140,78],balloon:[84,128]};
+const SKINS=[
+  {id:'classic',name:'Classic',suit:'#eef2f8',visor:'#1d3557',acc:'#ff8a1f',req:'Ready to fly',test:()=>true},
+  {id:'sunset',name:'Sunset',suit:'#ffb98a',visor:'#3d1f4f',acc:'#ffe066',req:'Finish any run',test:()=>true},
+  {id:'comet',name:'Comet',suit:'#c9b8ff',visor:'#2b1d5c',acc:'#7df9ff',req:'Fall 5+ times and still land',test:r=>r.falls>=5},
+  {id:'mint',name:'Mint',suit:'#b8f2d8',visor:'#0b4f4a',acc:'#ff5d8f',req:'Land with 2 or fewer falls',test:r=>r.falls<=2},
+  {id:'midnight',name:'Midnight',suit:'#4a5a80',visor:'#ffcc33',acc:'#ffcc33',req:'Get a 10-answer streak',test:r=>r.maxStreak>=10},
+  {id:'flawless',name:'Flawless',suit:'#ffffff',visor:'#ff4fa3',acc:'#4cc9f0',req:'Land with zero falls',test:r=>r.falls===0},
+  {id:'gold',name:'Gold',suit:'#ffd447',visor:'#5a3d00',acc:'#ffffff',req:'Land in under 2:30',test:r=>r.time<150000}
+];
+const playerSVG=k=>PLAYER.replaceAll('#eef2f8',k.suit).replaceAll('#1d3557',k.visor).replaceAll('#ff8a1f',k.acc);
+const PLAYER=`<svg viewBox="0 0 44 56" aria-hidden="true"><rect x="3" y="27" width="8" height="15" rx="4" fill="#eef2f8" stroke="${INK}" stroke-width="2"/><rect x="33" y="27" width="8" height="15" rx="4" fill="#eef2f8" stroke="${INK}" stroke-width="2"/><rect x="12" y="43" width="8" height="11" rx="3" fill="#eef2f8" stroke="${INK}" stroke-width="2"/><rect x="24" y="43" width="8" height="11" rx="3" fill="#eef2f8" stroke="${INK}" stroke-width="2"/><rect x="9" y="25" width="26" height="22" rx="8" fill="#eef2f8" stroke="${INK}" stroke-width="2"/><rect x="18" y="31" width="8" height="6" rx="2" fill="#ff8a1f"/><circle cx="22" cy="15" r="13.5" fill="#eef2f8" stroke="${INK}" stroke-width="2"/><rect x="12" y="9" width="20" height="12" rx="6" fill="#1d3557"/><rect x="15" y="11" width="6" height="3" rx="1.5" fill="#8ecae6"/></svg>`;
+
+(function decor(){
+  let s='';for(let i=0;i<110;i++)s+=`<circle cx="${(Math.random()*100).toFixed(2)}%" cy="${(Math.random()*100).toFixed(2)}%" r="${(Math.random()*1.4+.4).toFixed(2)}" fill="#fff" opacity="${(Math.random()*.6+.4).toFixed(2)}"/>`;
+  $('#stars').innerHTML=s;
+  let b='',x=0;while(x<1000){const w=ri(40,90),h=ri(90,300),c=pick(['#5c4d7d','#6d5a8f','#4b3f6b','#7a6a9e']);b+=`<rect x="${x}" y="${400-h}" width="${w}" height="${h}" fill="${c}"/>`;for(let wy=400-h+14;wy<390;wy+=22)for(let wx=x+8;wx<x+w-10;wx+=16)if(Math.random()<.6)b+=`<rect x="${wx}" y="${wy}" width="7" height="10" fill="#ffd27a" opacity=".85"/>`;x+=w+ri(2,10)}
+  $('#skyline').innerHTML=`<svg viewBox="0 0 1000 400" preserveAspectRatio="xMidYMax slice" aria-hidden="true">${b}<rect y="388" width="1000" height="12" fill="#3a2f52"/></svg>`;
+})();
+
+/* ---------- state ---------- */
+const field=$('#field'),game=$('#game'),ov=$('#ov'),box=$('#box');
+const KEY='angle-drop-best-v1';
+let best=null;try{best=Number(localStorage.getItem(KEY))||null}catch(e){}
+const DKEY='angle-drop-data-v1';let data={unlocks:['classic'],skin:'classic',bestSplits:[]};
+try{const d=JSON.parse(localStorage.getItem(DKEY)||'null');if(d&&Array.isArray(d.unlocks))data=Object.assign(data,d)}catch(e){}
+const saveData=()=>{try{localStorage.setItem(DKEY,JSON.stringify(data))}catch(e){}};
+const skinObj=()=>SKINS.find(k=>k.id===data.skin&&data.unlocks.includes(k.id))||SKINS[0];
+const RANKS=[[105000,'Legend'],[150000,'Commander'],[210000,'Captain'],[300000,'Pilot'],[Infinity,'Cadet']];
+const rankFor=t=>t>0?RANKS.find(r=>t<r[0])[1]:'Rookie';
+function nextRank(t){const i=RANKS.findIndex(r=>t<r[0]);return i>0?RANKS[i-1]:null}
+let streak=0,maxStreak=0,bonus=0,splits=[];
+const elapsed=()=>Math.max(0,performance.now()-t0-bonus*1000);
+const fmtD=d=>(d<0?'−':'+')+Math.abs(d/1000).toFixed(1)+'s';
+let zi=0,qi=0,qs=[],falls=0,t0=0,running=false,busy=true,L=null,cur=null,player=null,opts=[];
+const fmt=ms=>{ms=Math.max(0,ms);const s=ms/1000,m=Math.floor(s/60);return m+':'+(s%60).toFixed(1).padStart(4,'0')};
+function showBest(){$('#best').textContent=best?fmt(best):'--';$('#rankp').textContent='Rank: '+rankFor(best)}
+showBest();
+
+function hud(){
+  $('#zone').textContent=Z[zi].name;
+  $('#dots').innerHTML=Array.from({length:7},(_,i)=>`<b class="${i<qi?'on':''}${i===4?' cp':''}" ${i===4?'title="Checkpoint"':''}></b>`).join('');
+  showStreak();
+  $('#alt').textContent='Altitude '+Math.round(100*(1-(zi*7+qi)/21))+' km';
+  $('#falls').textContent=falls;
+  game.className='z'+zi;game.style.setProperty('--p',qi/7);
+}
+function showStreak(){$('#streak').textContent=streak;$('#streakp').classList.toggle('hot',streak>=3)}
+function renderPrompt(){const q=qs[qi];$('#qn').textContent=`Question ${zi*7+qi+1} of 21 · press 1, 2 or 3, or tap`;$('#ptext').innerHTML=q.text;$('#pfig').innerHTML=q.svg}
+
+function layout(){
+  const W=field.clientWidth,H=field.clientHeight,sc=W<440?.8:(W>900&&H>560?1.25:1),type=Z[zi].plat,[pw,ph]=SZ[type].map(v=>v*sc),PW=44*sc,PH=56*sc;
+  const top=type==='balloon'?{x:W/2,y:6}:{x:W/2,y:PH+14};
+  const oy=type==='balloon'?Math.max(H-ph-PH-14,top.y+ph+PH+16):Math.max(H*.58,top.y+ph+PH+50);
+  const xs=[.18,.5,.82].map(f=>clamp(W*f,pw/2+6,W-pw/2-6));
+  return {W,H,sc,pw,ph,PW,PH,type,top,opts:xs.map(x=>({x,y:oy}))};
+}
+function ppos(slot){return L.type==='balloon'?{left:slot.x-L.PW/2,top:slot.y+L.ph-6*L.sc}:{left:slot.x-L.PW/2,top:slot.y-L.PH+8*L.sc}}
+function place(el,slot){Object.assign(el.style,{left:slot.x-L.pw/2+'px',top:slot.y+'px',width:L.pw+'px',height:L.ph+'px'})}
+function platEl(label,i){
+  const btn=i!=null,el=document.createElement(btn?'button':'div');el.className='plat '+L.type;
+  el.innerHTML=SHAPE[L.type](i)+(label?`<span class="lab${label.length>6?' long':''}">${label}</span>`:'');
+  if(btn){el.type='button';el.setAttribute('aria-label',`Answer ${i+1}: ${label}`);el.addEventListener('click',()=>choose(i))}
+  return el;
+}
+function renderField(prev){
+  field.innerHTML='';L=layout();
+  cur=platEl('',null);place(cur,L.top);field.append(cur);
+  player=document.createElement('div');player.className='player';player.innerHTML=playerSVG(skinObj());
+  const p=ppos(L.top);Object.assign(player.style,{left:p.left+'px',top:p.top+'px',width:L.PW+'px',height:L.PH+'px'});field.append(player);
+  const q=qs[qi];
+  opts=q.opts.map((o,i)=>{const e=platEl(o,i);place(e,L.opts[i]);e.classList.add('rise');e.style.animationDelay=(prev?250:0)+i*80+'ms';field.append(e);return e});
+  if(prev){
+    const pc=[[cur,prev.plat],[player,prev.player]];
+    for(const [el,from] of pc){const dx=from.left-parseFloat(el.style.left),dy=from.top-parseFloat(el.style.top);el.animate([{transform:`translate(${dx}px,${dy}px)`},{transform:'none'}],{duration:520*M,easing:'cubic-bezier(.3,.7,.3,1)'})}
+  }
+}
+function renderAll(prev){hud();renderPrompt();renderField(prev)}
+
+function choose(i){
+  if(busy||!running)return;busy=true;
+  const q=qs[qi],el=opts[i],tgt=ppos(L.opts[i]),cp={left:parseFloat(player.style.left),top:parseFloat(player.style.top)};
+  const dx=tgt.left-cp.left,dy=tgt.top-cp.top,ok=q.opts[i]===q.ans;
+  opts.forEach(o=>o.disabled=true);
+  const jump=player.animate([{transform:'translate(0,0)'},{transform:`translate(${dx*.5}px,${Math.min(0,dy*.5)-70}px)`,offset:.45},{transform:`translate(${dx}px,${dy}px)`}],{duration:620*M,easing:'ease-in-out',fill:'forwards'});
+  jump.onfinish=()=>{
+    if(ok){
+      $('#live').textContent='Correct!';
+      streak++;maxStreak=Math.max(maxStreak,streak);const b=streak>=6?1:streak>=3?.5:0;
+      if(b){bonus+=b;const f=document.createElement('div');f.className='bonus';f.textContent='−'+b+' s';f.style.left=tgt.left-6+'px';f.style.top=tgt.top-30+'px';field.append(f)}
+      showStreak();if(streak%5===0)banner(streak+' in a row!',b?'Streak bonus: −'+b+'s per answer':'Keep it going');
+      el.classList.remove('rise');el.classList.add('land');opts.forEach((o,k)=>{if(k!==i)o.classList.add('fade')});cur.classList.add('fade');
+      setTimeout(()=>advance({plat:{left:parseFloat(el.style.left),top:parseFloat(el.style.top)},player:tgt}),360*M);
+    }else{
+      breakPlat(el);
+      const fall=player.animate([{transform:`translate(${dx}px,${dy}px)`},{transform:`translate(${dx}px,${dy+L.H+160}px) rotate(220deg)`}],{duration:800*M,easing:'cubic-bezier(.5,0,.9,.6)',fill:'forwards',delay:L.type==='asteroid'?200*M:0});
+      fall.onfinish=()=>fail(q);
+    }
+  };
+}
+function breakPlat(el){
+  el.classList.remove('rise');
+  if(L.type==='asteroid'){el.classList.add('crumble');const cx=parseFloat(el.style.left)+L.pw/2,cy=parseFloat(el.style.top)+L.ph/2;for(let k=0;k<8;k++){const f=document.createElement('i');f.className='frag';f.style.left=cx+'px';f.style.top=cy+'px';f.style.setProperty('--dx',ri(-90,90)+'px');f.style.setProperty('--dy',ri(20,220)+'px');field.append(f)}}
+  else if(L.type==='cloud')el.classList.add('poof');
+  else{el.classList.add('pop');const w=document.createElement('div');w.className='popword';w.textContent='POP!';w.style.left=parseFloat(el.style.left)+L.pw/2-34+'px';w.style.top=parseFloat(el.style.top)+20+'px';field.append(w)}
+}
+function advance(prev){
+  qi++;
+  if(qi<7){renderAll(prev);if(qi===4)banner('Checkpoint');busy=false;return}
+  splits.push(elapsed());
+  if(zi<2){zi++;qi=0;qs=zoneQs(Z[zi]);renderAll(null);banner(`Entering ${Z[zi].name}`,`${zi===1?'Hop the clouds':'Grab the balloons'} · 7 to go`);busy=false;return}
+  win();
+}
+function banner(t,s){const b=$('#banner');b.innerHTML=t+(s?`<small>${s}</small>`:'');b.classList.add('show');clearTimeout(banner.t);banner.t=setTimeout(()=>b.classList.remove('show'),1700*M)}
+function modal(html,label,cb){box.innerHTML=html+`<button type="button" id="ovb">${label}</button>`;ov.hidden=false;const b=$('#ovb');b.addEventListener('click',()=>{ov.hidden=true;cb()});b.focus()}
+function fail(q){
+  falls++;$('#falls').textContent=falls;const lost=streak;streak=0;showStreak();
+  const cp=qi>=4?4:0,where=cp?'the checkpoint':'the top of '+Z[zi].name;
+  modal(`<h2 id="ovt">The ${Z[zi].what}!</h2><p>The answer was <b>${q.ans}</b>.</p><p class="hint">${q.hint}</p><p>Back to ${where}.${lost>=3?` Your ${lost}-answer streak is gone.`:''} The clock keeps ticking!</p>`,cp?'Back to the checkpoint':`Try ${Z[zi].name} again`,()=>{qi=cp;qs=qs.slice(0,cp).concat(zoneQs(Z[zi]).slice(0,7-cp));renderAll(null);busy=false});
+}
+function win(){
+  running=false;const t=elapsed();$('#time').textContent=fmt(t);
+  const prev=best,prevSplits=data.bestSplits||[],rec=!best||t<best,oldRank=rankFor(best);
+  const run={falls,maxStreak,time:t},fresh=SKINS.filter(k=>!data.unlocks.includes(k.id)&&k.test(run));
+  fresh.forEach(k=>data.unlocks.push(k.id));
+  if(rec){best=t;data.bestSplits=splits.slice();try{localStorage.setItem(KEY,String(t))}catch(e){}}
+  saveData();showBest();
+  game.style.setProperty('--p',1);$('#alt').textContent='Altitude 0 km';$('#dots').innerHTML=Array.from({length:7},()=>'<b class="on"></b>').join('');
+  let msg;
+  if(!prev)msg='<p class="rec">First landing! Now beat it.</p>';
+  else if(rec)msg=`<p class="rec">New personal best! You beat your old time by ${((prev-t)/1000).toFixed(1)}s.</p>`;
+  else{const d=(t-prev)/1000;msg=d<10?`<p class="rec">So close! Just ${d.toFixed(1)}s off your best.</p>`:`<p>${d.toFixed(1)}s off your best of <b>${fmt(prev)}</b>. You've got this.</p>`}
+  const zt=a=>a.map((v,i)=>v-(i?a[i-1]:0));
+  let tbl='';
+  if(prevSplits.length===3){const a=zt(splits),b=zt(prevSplits);tbl='<table class="splits"><tr><th>Zone</th><th>This run</th><th>Best run</th><th></th></tr>'+a.map((v,i)=>{const d=v-b[i];return `<tr><td>${Z[i].name}</td><td>${fmt(v)}</td><td>${fmt(b[i])}</td><td class="${d<=0?'up':'down'}">${fmtD(d)}</td></tr>`}).join('')+'</table>'}
+  const nr=nextRank(best),newRank=rankFor(best);
+  const rankLine=`<p>Rank: <span class="rank">${newRank}</span>${newRank!==oldRank&&prev?' <span class="new">Promoted!</span>':''}</p>`+(nr?`<p class="skreq">Land in under ${fmt(nr[0])} to become ${nr[1]}.</p>`:'<p class="skreq">Top rank. Legendary!</p>');
+  const unl=fresh.length?`<p class="new">New skin${fresh.length>1?'s':''} unlocked: ${fresh.map(k=>k.name).join(', ')}!</p>`:'';
+  modal(`<h2 id="ovt">Touchdown!</h2><div class="big">${fmt(t)}</div>${msg}${tbl}<p>Falls: <b>${falls}</b> · Longest streak: <b>${maxStreak}</b></p>${rankLine}${unl}${skinPicker()}`,'Play again',start);
+}
+function skinPicker(){
+  return `<div class="skins" role="group" aria-label="Choose your astronaut">${SKINS.map(k=>{const own=data.unlocks.includes(k.id);return `<button type="button" class="skin${k.id===skinObj().id?' sel':''}${own?'':' locked'}" data-skin="${k.id}" ${own?'':'aria-disabled="true"'} aria-pressed="${k.id===skinObj().id}" title="${k.req}">${playerSVG(k)}${own?k.name:'Locked'}</button>`}).join('')}</div><p class="skreq" id="skreq">Tap a locked suit to see how to earn it.</p>`;
+}
+box.addEventListener('click',e=>{const b=e.target.closest('.skin');if(!b)return;const k=SKINS.find(x=>x.id===b.dataset.skin);if(!data.unlocks.includes(k.id)){$('#skreq').textContent='Locked: '+k.req;return}data.skin=k.id;saveData();box.querySelectorAll('.skin').forEach(x=>{x.classList.toggle('sel',x===b);x.setAttribute('aria-pressed',x===b)});if(player)player.innerHTML=playerSVG(k);$('#skreq').textContent=k.name+': '+k.req});
+box.addEventListener('pointerover',e=>{const b=e.target.closest('.skin');if(b&&$('#skreq')){const k=SKINS.find(x=>x.id===b.dataset.skin);$('#skreq').textContent=(data.unlocks.includes(k.id)?k.name:'Locked')+': '+k.req}});
+function start(){
+  zi=0;qi=0;falls=0;streak=0;maxStreak=0;bonus=0;splits=[];qs=zoneQs(Z[0]);renderAll(null);t0=performance.now();running=true;busy=false;
+  banner('Outer Space','Land on the right asteroid · 7 to go');
+  requestAnimationFrame(tick);
+}
+function tick(){if(!running)return;$('#time').textContent=fmt(elapsed());requestAnimationFrame(tick)}
+function intro(){
+  zi=0;qi=0;qs=zoneQs(Z[0]);hud();renderPrompt();renderField(null);busy=true;
+  modal(`<h2 id="ovt">Angle Drop</h2><p>Fall from space to the ground by landing on the right answer.</p><ul><li><b>Space:</b> asteroids crumble if you're wrong</li><li><b>Sky:</b> clouds vanish if you're wrong</li><li><b>City:</b> balloons pop if you're wrong</li></ul><p>A wrong answer sends you back to the top of the zone, or to the checkpoint halfway down. The clock keeps running, but 3+ right in a row knocks time off!</p><p>Best time: <b>${best?fmt(best):'none yet'}</b> · Rank: <span class="rank">${rankFor(best)}</span></p>${skinPicker()}`,'Start',start);
+}
+$('#restart').addEventListener('click',()=>{if(!ov.hidden)return;running=false;start()});
+addEventListener('keydown',e=>{if(!ov.hidden)return;const k={'1':0,'2':1,'3':2}[e.key];if(k!=null)choose(k)});
+let rt;addEventListener('resize',()=>{clearTimeout(rt);rt=setTimeout(()=>{if(!busy&&qs.length)renderField(null)},150)});
+intro();
+}
+</script>
+</body></html>
